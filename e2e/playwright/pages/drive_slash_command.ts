@@ -39,6 +39,11 @@ export class DriveSlashCommand {
             .filter({hasText: new RegExp(`^\\s*${subcommand}\\b`)});
     }
 
+    /** Last post in the current channel that contains the text, e.g. a command's ephemeral response. */
+    response(text: string | RegExp): Locator {
+        return this.channelsPage.centerView.container.getByRole('listitem').filter({hasText: text}).last();
+    }
+
     /**
      * Sends `/google-drive <subcommand> [...args]` and waits for the server to finish handling it
      * (same approach as mattermost-server's demo plugin specs, sendDemoSlashCommand).

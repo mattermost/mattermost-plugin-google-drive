@@ -92,7 +92,7 @@ type FileRecord = {
 type Activity = {timestamp: string; actor: string; detail: Json; target: Json};
 type Change = {seq: number; fileId: string; time: string};
 type Channel = {id: string; token?: string; address: string; resourceId: string; expiration?: string; user: string; messageNumber: number; stopped: boolean};
-type LoggedRequest = {method: string; host: string; path: string; status: number; user?: string; methodId?: string};
+type LoggedRequest = {method: string; host: string; path: string; status: number; user?: string; methodId?: string; grantType?: string};
 
 const contract = new ContractValidator();
 
@@ -106,6 +106,9 @@ const state = {
     accessTokens: new Map<string, {user: string; scope: string; expiresAt: number}>(),
     pendingConsent: new Map<string, URLSearchParams>(),
     domainSharingPolicy: 'allowed',
+    // Lifetime of the access tokens the token endpoint issues. The upgrade seed shortens it, so the
+    // token the plugin stores is already expired when the new build first uses it (refresh path).
+    accessTokenTtlSeconds: ACCESS_TOKEN_TTL_SECONDS,
     requests: [] as LoggedRequest[],
     violations: [] as string[],
     divergences: [] as string[],
@@ -126,6 +129,7 @@ function reset() {
     state.accessTokens.clear();
     state.pendingConsent.clear();
     state.domainSharingPolicy = 'allowed';
+    state.accessTokenTtlSeconds = ACCESS_TOKEN_TTL_SECONDS;
     state.requests = [];
     state.violations = [];
     state.divergences = [];
@@ -257,10 +261,10 @@ function tokenEndpoint(form: URLSearchParams, authorization: string): Result {
     }
 
     const accessToken = `ya29.fake-${randomId(60)}`;
-    state.accessTokens.set(accessToken, {user, scope, expiresAt: Date.now() + ACCESS_TOKEN_TTL_SECONDS * 1000});
+    state.accessTokens.set(accessToken, {user, scope, expiresAt: Date.now() + state.accessTokenTtlSeconds * 1000});
     const body = {
         access_token: accessToken,
-        expires_in: ACCESS_TOKEN_TTL_SECONDS,
+        expires_in: state.accessTokenTtlSeconds,
         ...(refreshToken ? {refresh_token: refreshToken} : {}),
         scope,
         token_type: 'Bearer',
@@ -977,6 +981,9 @@ function control(method: string, segments: string[], body: Json): Result {
         if (body.domainSharingPolicy) {
             state.domainSharingPolicy = body.domainSharingPolicy;
         }
+        if (body.accessTokenTtlSeconds !== undefined) {
+            state.accessTokenTtlSeconds = Number(body.accessTokenTtlSeconds) || ACCESS_TOKEN_TTL_SECONDS;
+        }
         return {status: 204};
     }
     if (section === 'requests') {
@@ -1075,6 +1082,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
         } else if (url.pathname === '/o/oauth2/consent' && method === 'POST') {
             result = consent(new URLSearchParams(raw.toString()));
         } else if (url.pathname === '/token' && method === 'POST') {
+            log.grantType = new URLSearchParams(raw.toString()).get('grant_type') ?? undefined;
             result = tokenEndpoint(new URLSearchParams(raw.toString()), req.headers.authorization ?? '');
         } else {
             result = api(method, url, raw, contentType, req.headers.authorization ?? '', log);

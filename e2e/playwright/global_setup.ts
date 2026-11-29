@@ -71,8 +71,13 @@ export default async function globalSetup() {
         console.log(`Saved server config backup to ${EXTERNAL_CONFIG_BACKUP}`);
     }
 
-    await uploadPlugin(adminClient, bundle);
-    console.log(`Uploaded plugin bundle ${bundle}`);
+    if (process.env.E2E_UPGRADE_FROM?.trim()) {
+        // The upgrade-seed project installs the base release and upgrade-apply installs dist/.
+        console.log(`Upgrade run from ${process.env.E2E_UPGRADE_FROM}: leaving the plugin install to the upgrade projects`);
+    } else {
+        await uploadPlugin(adminClient, bundle);
+        console.log(`Uploaded plugin bundle ${bundle}`);
+    }
 
     if (google === 'real') {
         await sweepLeftoverFiles();
