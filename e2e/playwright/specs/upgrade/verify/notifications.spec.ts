@@ -44,8 +44,9 @@ test.describe('activity notifications after the upgrade', () => {
         const botPosts = await postsBy(adminClient, state.ownerBotChannelId, state.botUserId, since);
         expect(botPosts.filter((p) => p.includes(commentText))).toHaveLength(1);
 
-        // * Verify the comment the base release already posted is not posted again
-        expect(botPosts.filter((p) => p.includes(state.commentedFile.commentText))).toHaveLength(0);
+        // * Verify the comment the base release already posted is in the DM once, so neither the upgrade nor the new comment replayed it
+        const allBotPosts = await postsBy(adminClient, state.ownerBotChannelId, state.botUserId);
+        expect(allBotPosts.filter((p) => p.includes(state.commentedFile.commentText))).toHaveLength(1);
 
         // # Reply to the new comment from the DM
         await notifications.openReplyDialog(notification);
