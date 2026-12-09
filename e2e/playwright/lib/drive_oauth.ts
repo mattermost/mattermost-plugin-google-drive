@@ -1,7 +1,7 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import type {APIRequestContext, BrowserContext} from '@playwright/test';
+import type {APIRequestContext, BrowserContext, Page} from '@playwright/test';
 
 import {PLUGIN_ID} from './drive_plugin';
 
@@ -107,4 +107,24 @@ export async function callOAuthComplete(
 /** A well-formed state for `userId` whose random part was never issued by the plugin. */
 export function unissuedState(userId: string): string {
     return `${'x'.repeat(STATE_RANDOM_LENGTH)}_${userId}`;
+}
+
+/**
+ * Opens a Google consent URL the plugin issued earlier (captured with captureGoogleConsentRedirect)
+ * in the fake's sign-in pages, as a browser returning to an unfinished sign-in would. The page is
+ * served on the Mattermost origin, like routeGoogleSignInToFake, which must be set up on the same
+ * context for the consent form posts. Returns the page, on the fake's account chooser.
+ */
+export async function openIssuedGoogleConsent(page: Page, consentUrl: string): Promise<Page> {
+    const fake = process.env.FAKE_GOOGLE_URL;
+    if (!fake) {
+        throw new Error('FAKE_GOOGLE_URL is not set; Google sign-in can only be routed to the fake (E2E_GOOGLE=fake).');
+    }
+    const consent = new URL(consentUrl);
+    const entry = '/e2e/google-consent';
+    await page.route(`**${entry}`, async (route) => {
+        await route.fulfill({response: await route.fetch({url: `${fake}${consent.pathname}${consent.search}`, maxRedirects: 0})});
+    });
+    await page.goto(`${process.env.PW_BASE_URL}${entry}`);
+    return page;
 }
