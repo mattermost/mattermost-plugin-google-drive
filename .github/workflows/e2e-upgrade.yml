@@ -92,11 +92,17 @@ jobs:
           cat "$RUNNER_TEMP/stack-up.log"
           exit "$(cat "$RUNNER_TEMP/stack-up.exit")"
 
+      # A blank or whitespace-only input falls back to latest; otherwise the config would see an
+      # empty E2E_UPGRADE_FROM and run the normal suite instead of the upgrade projects.
       - name: Run the upgrade tests
-        run: npm test
+        run: |
+          from="$(printf '%s' "$FROM_INPUT" | tr -d '[:space:]')"
+          export E2E_UPGRADE_FROM="${from:-latest}"
+          echo "Upgrading from $E2E_UPGRADE_FROM"
+          npm test
         env:
           CI: "true"
-          E2E_UPGRADE_FROM: ${{ inputs.from || 'latest' }}
+          FROM_INPUT: ${{ inputs.from }}
           # Lists releases and downloads the base bundle.
           GH_TOKEN: ${{ github.token }}
 

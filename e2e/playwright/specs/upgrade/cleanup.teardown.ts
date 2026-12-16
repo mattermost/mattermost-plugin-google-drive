@@ -33,20 +33,40 @@ test('removes the seeded data', {tag: '@upgrade'}, async ({pw}) => {
     // after connecting the owner but before writing the state is still cleaned up.
     const {adminClient} = await pw.getAdminClient();
 
+    // Each step runs even if an earlier one failed (the project has no retries); the errors are reported at the end.
+    const errors: string[] = [];
+    const attempt = async (step: string, run: () => Promise<unknown>) => {
+        try {
+            await run();
+        } catch (err) {
+            errors.push(`${step}: ${err instanceof Error ? err.message : String(err)}`);
+        }
+    };
+
     for (const role of ['owner', 'collab'] as const) {
         const account = configuredGoogleAccount(role);
         if (!account) {
             continue;
         }
-        const userId = await mattermostUserIdFor(adminClient, account);
+        let userId: string | undefined;
+        await attempt(`look up the ${role}'s Mattermost user`, async () => {
+            userId = await mattermostUserIdFor(adminClient, account);
+        });
         if (userId) {
-            // # Stop the user's Drive watch channel, if any, and disconnect them
-            await stopWatchChannel(account, userId);
-            await kvDelete(userTokenKey(userId));
+            const id = userId;
+
+            // # Stop the user's Drive watch channel, if any, and disconnect them.
+            // A failed stop leaves the watch channel's KV row, so the next seed's reset can stop it.
+            await attempt(`stop the ${role}'s watch channel`, () => stopWatchChannel(account, id));
+            await attempt(`delete the ${role}'s token`, () => kvDelete(userTokenKey(id)));
         }
 
         // # Move the Google files this run created to the account's Drive trash
-        await trashRunFiles(account);
+        await attempt(`trash the ${role}'s run files`, () => trashRunFiles(account));
     }
     removeUpgradeState();
+
+    if (errors.length > 0) {
+        throw new Error(`Upgrade cleanup was incomplete:\n${errors.join('\n')}`);
+    }
 });
