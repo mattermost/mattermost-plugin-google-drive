@@ -31,6 +31,9 @@ export type FakeGoogleAccounts = {
     users: Array<{key: 'owner' | 'collab'; email: string; displayName: string; refreshToken: string}>;
 };
 
+/** A request the fake received (control API calls excluded). `grantType` is set on token endpoint calls. */
+export type FakeGoogleRequest = {method: string; host: string; path: string; status: number; user?: string; methodId?: string; grantType?: string};
+
 export const fakeGoogle = {
     reset: () => control('POST', 'reset'),
     accounts: () => control<FakeGoogleAccounts>('GET', 'accounts'),
@@ -40,6 +43,8 @@ export const fakeGoogle = {
     takeViolations: (test: string) => control<{value: string[]; divergences: string[]}>('POST', 'violations/take', {test}),
     /** Moves the current violations to `late`, labelled with the last checked test, which global teardown fails the run on. */
     deferViolations: () => control<{value: string[]; divergences: string[]}>('POST', 'violations/defer'),
-    requests: async () => (await control<{value: Array<{method: string; host: string; path: string; status: number; methodId?: string}>}>('GET', 'requests')).value,
+    requests: async () => (await control<{value: FakeGoogleRequest[]}>('GET', 'requests')).value,
     setDomainSharingPolicy: (domainSharingPolicy: string) => control('POST', 'config', {domainSharingPolicy}),
+    /** Lifetime of the access tokens issued from now on; reset() restores the default (3599). */
+    setAccessTokenTtl: (accessTokenTtlSeconds: number) => control('POST', 'config', {accessTokenTtlSeconds}),
 };

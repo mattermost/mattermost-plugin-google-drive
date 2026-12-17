@@ -26,6 +26,9 @@ process.env.PW_BASE_URL ??= 'http://localhost:8065';
 // runner; workers inherit it.
 process.env.E2E_RUN_ID ??= `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
+// Fixed viewport: visual baselines depend on it.
+const chrome = {...devices['Desktop Chrome'], viewport: {width: 1280, height: 1024}};
+
 export default defineConfig({
     testDir: './specs',
     outputDir: './results/output',
@@ -59,11 +62,23 @@ export default defineConfig({
         connectOptions: process.env.PW_VISUAL_BROWSER_WS ? {wsEndpoint: process.env.PW_VISUAL_BROWSER_WS} : undefined,
     },
 
-    projects: [
-        {
-            name: 'chrome',
-            // Fixed viewport: visual baselines depend on it.
-            use: {...devices['Desktop Chrome'], viewport: {width: 1280, height: 1024}},
-        },
-    ],
+    projects: process.env.E2E_UPGRADE_FROM?.trim()
+        ? [
+              // Upgrade run (README, "Upgrade tests"): install the base release and seed data through
+              // it, upload dist/ over it, then verify the seeded data on the new build. Each project
+              // depends on the one before; upgrade-cleanup is the seed's teardown, so it runs after
+              // the others even when one fails. No retries: a retried seed would seed twice.
+              {name: 'upgrade-seed', testMatch: /upgrade\/seed\.spec\.ts/, retries: 0, use: chrome, teardown: 'upgrade-cleanup'},
+              {name: 'upgrade-apply', testMatch: /upgrade\/apply\.spec\.ts/, retries: 0, use: chrome, dependencies: ['upgrade-seed']},
+              {name: 'upgrade-verify', testMatch: /upgrade\/verify\/.*\.spec\.ts/, retries: 0, use: chrome, dependencies: ['upgrade-apply']},
+              {name: 'upgrade-cleanup', testMatch: /upgrade\/cleanup\.teardown\.ts/, retries: 0, use: chrome},
+          ]
+        : [
+              {
+                  name: 'chrome',
+                  // The upgrade specs only run in the projects above.
+                  testIgnore: /upgrade\//,
+                  use: chrome,
+              },
+          ],
 });

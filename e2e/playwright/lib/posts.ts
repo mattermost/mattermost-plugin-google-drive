@@ -21,3 +21,14 @@ export async function postWithFiles(user: {username: string; password: string}, 
     const post = await client.createPost({channel_id: channelId, message, file_ids: fileIds} as any);
     return post.id;
 }
+
+/** Messages `userId` posted in the channel since `since` (ms), oldest first. */
+export async function postsBy(client: Client4, channelId: string, userId: string, since = 0): Promise<string[]> {
+    const list = await client.getPostsSince(channelId, since);
+    // A `since` query leaves `order` empty; the posts are only in the map.
+    return Object.values(list.posts)
+        .filter((post) => post.create_at >= since)
+        .filter((post) => post.user_id === userId && post.delete_at === 0)
+        .sort((a, b) => a.create_at - b.create_at)
+        .map((post) => `${post.message} ${JSON.stringify(post.props?.attachments ?? '')}`);
+}
