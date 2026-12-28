@@ -334,6 +334,12 @@ func TestCompleteConnectUserToGoogleValidation(t *testing.T) {
 			expectedStatusCode: http.StatusBadRequest,
 			expectedBody:       "invalid state",
 		},
+		"state belonging to another user": {
+			code:               "code",
+			state:              "abcdefghijklmno_" + mattermostModel.NewId(),
+			expectedStatusCode: http.StatusUnauthorized,
+			expectedBody:       "not authorized, incorrect user",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			te := SetupTestEnvironment(t)
